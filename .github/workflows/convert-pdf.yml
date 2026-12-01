@@ -87,7 +87,8 @@ jobs:
             --title "$CUSTOM_TITLE" \
             --repo "$GITHUB_REPOSITORY" \
             --catalog "magazines.json" \
-            --progress "magazin-progress.json" &
+            --progress "magazin-progress.json" \
+            --keep-dir "raw_flipbooks" &
           PY_PID=$!
 
           while kill -0 "$PY_PID" 2>/dev/null; do
@@ -103,12 +104,12 @@ jobs:
       - name: Commit updated magazines.json, flipbookfavs, and magazin-progress.json
         if: always()
         run: |
-          git add magazines.json flipbookfavs/ magazin-progress.json 2>/dev/null || git add magazines.json magazin-progress.json 2>/dev/null || true
+          git add magazines.json flipbookfavs/ magazin-progress.json raw_flipbooks/ 2>/dev/null || git add magazines.json magazin-progress.json raw_flipbooks/ 2>/dev/null || true
           if ! git diff --staged --quiet; then
-            git commit -m "Update magazines.json, flipbookfavs, and magazin-progress.json"
+            git commit -m "Update magazines.json, flipbookfavs, magazin-progress.json, and raw_flipbooks"
             git fetch origin main
-            git rebase origin/main || (git checkout --ours -- magazines.json flipbookfavs/ magazin-progress.json && git add magazines.json flipbookfavs/ magazin-progress.json && git rebase --continue)
+            git rebase origin/main || (git checkout --ours -- magazines.json flipbookfavs/ magazin-progress.json raw_flipbooks/ && git add magazines.json flipbookfavs/ magazin-progress.json raw_flipbooks/ && git rebase --continue)
             git push origin main
           else
-            echo "No catalog, favicon, or progress changes to commit."
+            echo "No catalog, favicon, progress, or raw flipbook changes to commit."
           fi
