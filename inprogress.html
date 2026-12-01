@@ -295,7 +295,7 @@
             flex-wrap: wrap;
             margin-top: 4px;
         }
-        .action-link {
+        .action-link, .action-btn {
             font-size: 12px;
             font-weight: 600;
             padding: 6px 12px;
@@ -304,12 +304,30 @@
             color: #10b981;
             background: rgba(16, 185, 129, 0.12);
             border: 1px solid rgba(16, 185, 129, 0.3);
+            cursor: pointer;
         }
-        .action-link:hover { background: rgba(16, 185, 129, 0.22); }
-        .action-link.secondary {
+        .action-link:hover, .action-btn:hover { background: rgba(16, 185, 129, 0.22); }
+        .action-link.secondary, .action-btn.secondary {
             color: #c7d2fe;
             background: rgba(102, 126, 234, 0.14);
             border-color: rgba(102, 126, 234, 0.35);
+        }
+        .raw-json-panel {
+            background: #0b0f19;
+            border: 1px solid rgba(129, 140, 248, 0.3);
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 11px;
+            color: #cbd5e1;
+            max-height: 180px;
+            overflow: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+            display: none;
+        }
+        .raw-json-panel.open {
+            display: block;
         }
         .empty-state {
             grid-column: 1 / -1;
@@ -396,13 +414,36 @@
         const LEGACY_PROGRESS_JSON_URL = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/magazin-progress.json';
         const TRACKED_JOBS_STORAGE_KEY = 'flipbook_tracked_jobs_v1';
 
-        // By default, only Active is ON; Completed and Failed are OFF until toggled
         const filterSwitches = {
             in_progress: true,
             completed: false,
             failed: false
         };
+        const expandedRawJsonIds = new Set();
         let latestMergedJobs = [];
+
+        function normalizeJobId(id) {
+            return String(id || '').trim().toLowerCase();
+        }
+
+        function buildUncachedUrl(baseUrl) {
+            const sep = baseUrl.includes('?') ? '&' : '?';
+            return `${baseUrl}${sep}_t=${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        }
+
+        async function fetchUncachedJson(url) {
+            const res = await fetch(buildUncachedUrl(url), {
+                cache: 'no-store',
+                headers: {
+                    'Cache-Control': 'no-cache, no-store, must-revalidate',
+                    'Pragma': 'no-cache'
+                }
+            });
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+            return res.json();
+        }
 
         function escapeHtml(text) {
             const div = document.createElement('div');
@@ -560,46 +601,54 @@
             return md51(str).map(rhex).join('');
         }
 
-        async function fetchPerJobProgress(jobId) {
-            const url = `${PROGRESS_DIR_RAW_BASE}/${encodeURIComponent(jobId)}.json?t=${Date.now()}`;
+        async function tryFetchJson(url) {
             try {
-                const res = await fetch(url, { cache: 'no-store' });
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data && typeof data === 'object') {
-                        return data[jobId] && typeof data[jobId] === 'object' ? data[jobId] : data;
-                    }
-                }
+                const data = await fetchUncachedJson(url);
+                if (data && typeof data === 'object') return data;
             } catch {
-                // Ignore
+                // Ignore missing or transient errors
             }
             return null;
         }
 
-        async function fetchLegacyProgressMap() {
-            try {
-                const res = await fetch(`${LEGACY_PROGRESS_JSON_URL}?t=${Date.now()}`, { cache: 'no-store' });
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data && typeof data === 'object') return data;
-                }
-            } catch {
-                // Ignore
+        async function fetchFolderJobProgress(jobId) {
+            const encId = encodeURIComponent(jobId);
+            const completed = await tryFetchJson(`${PROGRESS_DIR_RAW_BASE}/completed/${encId}.json`);
+            if (completed) {
+                const entry = completed[jobId] && typeof completed[jobId] === 'object' ? completed[jobId] : completed;
+                return { entry: Object.assign({ status: 'completed', percent: 100 }, entry), sourceFolder: 'completed' };
             }
-            return {};
+
+            const failed = await tryFetchJson(`${PROGRESS_DIR_RAW_BASE}/failed/${encId}.json`);
+            if (failed) {
+                const entry = failed[jobId] && typeof failed[jobId] === 'object' ? failed[jobId] : failed;
+                return { entry: Object.assign({ status: 'failed' }, entry), sourceFolder: 'failed' };
+            }
+
+            const inprogress = await tryFetchJson(`${PROGRESS_DIR_RAW_BASE}/inprogress/${encId}.json`);
+            if (inprogress) {
+                const entry = inprogress[jobId] && typeof inprogress[jobId] === 'object' ? inprogress[jobId] : inprogress;
+                return { entry: Object.assign({ status: 'in_progress' }, entry), sourceFolder: 'inprogress' };
+            }
+
+            const flat = await tryFetchJson(`${PROGRESS_DIR_RAW_BASE}/${encId}.json`);
+            if (flat) {
+                const entry = flat[jobId] && typeof flat[jobId] === 'object' ? flat[jobId] : flat;
+                return { entry, sourceFolder: 'progress' };
+            }
+
+            return { entry: null, sourceFolder: null };
+        }
+
+        async function fetchLegacyProgressMap() {
+            const data = await tryFetchJson(LEGACY_PROGRESS_JSON_URL);
+            return data && typeof data === 'object' ? data : {};
         }
 
         async function fetchCatalogItems() {
-            try {
-                const res = await fetch(`${CATALOG_JSON_URL}?t=${Date.now()}`, { cache: 'no-store' });
-                if (res.ok) {
-                    const data = await res.json();
-                    return Array.isArray(data) ? data : (Array.isArray(data.history) ? data.history : []);
-                }
-            } catch {
-                // Ignore
-            }
-            return [];
+            const data = await tryFetchJson(CATALOG_JSON_URL);
+            if (!data) return [];
+            return Array.isArray(data) ? data : (Array.isArray(data.history) ? data.history : []);
         }
 
         function formatRelativeTime(isoOrMs) {
@@ -607,6 +656,24 @@
             const dt = new Date(isoOrMs);
             if (Number.isNaN(dt.getTime())) return '—';
             return dt.toLocaleTimeString();
+        }
+
+        function formatCardTitle(job) {
+            const rawTitle = String(job.title || '').trim();
+            const shortId = normalizeJobId(job.id).slice(0, 8);
+            if (!rawTitle || rawTitle.toLowerCase() === 'flipbook issue') {
+                if (job.source_url) {
+                    try {
+                        const pathname = new URL(job.source_url).pathname || '';
+                        const fileName = decodeURIComponent(pathname.split('/').pop() || '');
+                        if (fileName) return `${fileName} (${shortId})`;
+                    } catch {
+                        // Ignore invalid URL
+                    }
+                }
+                return `Flipbook Issue (${shortId})`;
+            }
+            return rawTitle;
         }
 
         function syncSwitchUI() {
@@ -649,6 +716,8 @@
                     ? `Pages: ${job.current_page || 0}/${job.total_pages}`
                     : `Stage: ${job.stage}`;
 
+                const displayTitle = formatCardTitle(job);
+                const isRawOpen = expandedRawJsonIds.has(job.id);
                 const actions = [];
                 if (job.html_url) {
                     actions.push(`<a href="${escapeHtml(job.html_url)}" class="action-link" target="_blank" rel="noopener noreferrer">📖 Open</a>`);
@@ -659,11 +728,12 @@
                 if (job.source_url) {
                     actions.push(`<a href="${escapeHtml(job.source_url)}" class="action-link secondary" target="_blank" rel="noopener noreferrer">📄 Source</a>`);
                 }
+                actions.push(`<button type="button" class="action-btn secondary raw-json-btn" data-job-id="${escapeHtml(job.id)}">{ } Raw JSON</button>`);
 
                 return `
                     <div class="job-card">
                         <div class="job-top">
-                            <div class="job-title">${escapeHtml(job.title)}</div>
+                            <div class="job-title">${escapeHtml(displayTitle)}</div>
                             <span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span>
                         </div>
                         <div class="progress-bar">
@@ -674,11 +744,26 @@
                             <span>${escapeHtml(pageDetail)}</span>
                             <span>Updated: ${escapeHtml(formatRelativeTime(job.updated_at))}</span>
                         </div>
-                        <div class="job-id">ID: ${escapeHtml(job.id)}</div>
+                        <div class="job-id">ID: ${escapeHtml(job.id)}${job.source_folder ? ` · progress/${escapeHtml(job.source_folder)}/${escapeHtml(job.id)}.json` : ''}</div>
                         ${actions.length ? `<div class="job-actions">${actions.join('')}</div>` : ''}
+                        <pre class="raw-json-panel ${isRawOpen ? 'open' : ''}" id="rawJson_${escapeHtml(job.id)}">${escapeHtml(JSON.stringify(job.raw_json || {}, null, 2))}</pre>
                     </div>
                 `;
             }).join('');
+
+            grid.querySelectorAll('.raw-json-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = normalizeJobId(btn.getAttribute('data-job-id'));
+                    if (!id) return;
+                    if (expandedRawJsonIds.has(id)) {
+                        expandedRawJsonIds.delete(id);
+                    } else {
+                        expandedRawJsonIds.add(id);
+                    }
+                    const panel = document.getElementById(`rawJson_${id}`);
+                    if (panel) panel.classList.toggle('open', expandedRawJsonIds.has(id));
+                });
+            });
         }
 
         async function refreshJobs() {
@@ -687,23 +772,29 @@
             const catalogItems = await fetchCatalogItems();
             const catalogById = new Map();
             for (const item of catalogItems) {
-                if (item && item.id) catalogById.set(String(item.id).toLowerCase(), item);
+                const normId = normalizeJobId(item && item.id);
+                if (normId && !catalogById.has(normId)) catalogById.set(normId, item);
             }
 
             const candidateIds = new Set();
             for (const t of tracked) {
-                if (t && t.id) candidateIds.add(String(t.id).toLowerCase());
+                const normId = normalizeJobId(t && t.id);
+                if (normId) candidateIds.add(normId);
             }
             for (const k of Object.keys(legacyMap || {})) {
-                candidateIds.add(String(k).toLowerCase());
+                const normId = normalizeJobId(k);
+                if (normId) candidateIds.add(normId);
+            }
+            for (const normId of catalogById.keys()) {
+                candidateIds.add(normId);
             }
 
             const merged = [];
             for (const id of candidateIds) {
-                const base = tracked.find(x => x && String(x.id).toLowerCase() === id) || { id };
-                const perJob = await fetchPerJobProgress(id);
-                const legacy = legacyMap && legacyMap[id] ? legacyMap[id] : null;
-                const live = perJob || legacy || {};
+                const base = tracked.find(x => x && normalizeJobId(x.id) === id) || { id };
+                const { entry: folderEntry, sourceFolder } = await fetchFolderJobProgress(id);
+                const legacy = legacyMap && (legacyMap[id] || Object.entries(legacyMap).find(([k]) => normalizeJobId(k) === id)?.[1]) || null;
+                const live = folderEntry || legacy || {};
                 const cat = catalogById.get(id) || null;
 
                 let status = live.status || base.status || 'in_progress';
@@ -712,13 +803,30 @@
                 let currentPage = Number(live.current_page || 0);
                 let totalPages = Number(live.total_pages || (cat && cat.page_count) || 0);
 
-                if (cat && status !== 'failed') {
+                // Only treat as completed when folder/status/catalog explicitly indicates completion
+                const isExplicitlyCompleted =
+                    sourceFolder === 'completed' ||
+                    live.status === 'completed' ||
+                    (Boolean(cat) && sourceFolder !== 'inprogress' && live.status !== 'in_progress');
+
+                if (isExplicitlyCompleted && status !== 'failed') {
                     status = 'completed';
                     percent = 100;
-                    if (!totalPages && cat.page_count) totalPages = Number(cat.page_count);
+                    if (!totalPages && cat && cat.page_count) totalPages = Number(cat.page_count);
                     if (totalPages > 0 && currentPage < totalPages) currentPage = totalPages;
                     message = live.message || `Completed (${totalPages || '?'} pages)`;
+                } else if (status !== 'failed') {
+                    status = 'in_progress';
+                    percent = Math.max(5, Math.min(95, percent));
                 }
+
+                const rawJsonObj = folderEntry || legacy || cat || {
+                    id,
+                    status,
+                    percent,
+                    message,
+                    source_url: base.source_url || ''
+                };
 
                 merged.push({
                     id,
@@ -733,7 +841,9 @@
                     updated_at: live.updated_at || (cat && cat.created_at) || base.updated_at || '',
                     started_at: base.started_at || 0,
                     html_url: (cat && (cat.html_url || cat.viewer_url)) || '',
-                    zip_url: (cat && cat.zip_url) || live.zip_url || ''
+                    zip_url: (cat && cat.zip_url) || live.zip_url || '',
+                    source_folder: sourceFolder,
+                    raw_json: rawJsonObj
                 });
             }
 
@@ -763,10 +873,10 @@
             const inputEl = document.getElementById('lookupInput');
             const raw = inputEl.value.trim();
             if (!raw) return;
-            const jobId = await sha256OrMd5IdFromInput(raw);
+            const jobId = normalizeJobId(await sha256OrMd5IdFromInput(raw));
             if (!jobId) return;
 
-            const current = getTrackedJobs().filter(j => j && j.id !== jobId);
+            const current = getTrackedJobs().filter(j => j && normalizeJobId(j.id) !== jobId);
             current.unshift({
                 id: jobId,
                 title: /^https?:\/\//i.test(raw) ? raw.split('/').pop() : jobId.slice(0, 12),
