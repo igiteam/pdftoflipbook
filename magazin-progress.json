@@ -5,13 +5,14 @@
     "display_title": "dark-escape-4d-arcade-manual",
     "source_url": "https://data2.manualslib.com/pdf7/193/19288/1928706-bandai_namco/dark_escape_4d.pdf?a80cc5b30adec23eef17d38feb7245e8&take=binary",
     "format": "pdf",
-    "stage": "rendering",
+    "stage": "packaging",
     "status": "in_progress",
-    "message": "Rendering page 190 of 209",
-    "percent": 66,
-    "current_page": 190,
+    "message": "Packaging flipbook ZIP archive...",
+    "percent": 82,
+    "current_page": 209,
     "total_pages": 209,
-    "updated_at": "2026-12-01T15:17:06.777699+00:00"
+    "updated_at": "2026-12-01T15:17:14.620326+00:00",
+    "raw_dir": "raw_flipbooks/dark_escape_4d_arcade_manual"
   },
   "05988486501b99435771c141abc22d4d": {
     "id": "05988486501b99435771c141abc22d4d",
