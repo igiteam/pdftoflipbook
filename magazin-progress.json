@@ -5,13 +5,14 @@
     "display_title": "179 - Spider-Man 042 (1994)",
     "source_url": "https://archive.org/download/the-amazing-spider-man-comic-series/179%20-%20Spider-Man%20042%20%281994%29.pdf",
     "format": "pdf",
-    "stage": "rendering",
+    "stage": "packaging",
     "status": "in_progress",
-    "message": "Rendering page 21 of 22",
-    "percent": 69,
-    "current_page": 21,
+    "message": "Packaging flipbook ZIP archive...",
+    "percent": 82,
+    "current_page": 22,
     "total_pages": 22,
-    "updated_at": "2026-12-01T14:45:50.707688+00:00"
+    "updated_at": "2026-12-01T14:46:11.829832+00:00",
+    "raw_dir": "raw_flipbooks/179_Spider_Man_042_1994"
   },
   "caec8503d3e547eeed37b2553762153d": {
     "id": "caec8503d3e547eeed37b2553762153d",
