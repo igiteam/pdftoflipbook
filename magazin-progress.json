@@ -1,17 +1,17 @@
 {
   "82087df80dbeceb15a4e902002f584c3": {
     "id": "82087df80dbeceb15a4e902002f584c3",
-    "title": "virtua-cop-2-arcade-manual",
+    "title": "virtua_cop_2_arcade_manual",
     "display_title": "virtua-cop-2-arcade-manual",
     "source_url": "https://data2.manualslib.com/cpdf/86/426/42509/e027f0.pdf?take=binary",
     "format": "pdf",
-    "stage": "queued",
+    "stage": "rendering",
     "status": "in_progress",
-    "message": "Queued \u2014 preparing runner environment...",
-    "percent": 2,
-    "current_page": 0,
-    "total_pages": 0,
-    "updated_at": "2026-12-01T15:12:07.164856+00:00"
+    "message": "Rendering page 10 of 62",
+    "percent": 21,
+    "current_page": 10,
+    "total_pages": 62,
+    "updated_at": "2026-12-01T15:12:21.526986+00:00"
   },
   "05988486501b99435771c141abc22d4d": {
     "id": "05988486501b99435771c141abc22d4d",
@@ -78,28 +78,6 @@
     "html_url": "https://html.macosxjs.com/?https%3A%2F%2Fraw.githubusercontent.com%2Figiteam%2Fpdftoflipbook%2Frefs%2Fheads%2Fmain%2Fraw_flipbooks%2F179_Spider_Man_042_1994%2F179_Spider_Man_042_1994_flipbook.html",
     "raw_html_url": "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/raw_flipbooks/179_Spider_Man_042_1994/179_Spider_Man_042_1994_flipbook.html",
     "raw_dir": "raw_flipbooks/179_Spider_Man_042_1994"
-  },
-  "82087df80dbeceb15a4e902002f584c3": {
-    "id": "82087df80dbeceb15a4e902002f584c3",
-    "title": "virtua_cop_2_arcade_manual",
-    "display_title": "virtua-cop-2-arcade-manual",
-    "source_url": "https://data2.manualslib.com/cpdf/86/426/42509/e027f0.pdf?take=binary",
-    "format": "pdf",
-    "stage": "completed",
-    "status": "completed",
-    "message": "Completed 62 pages (4.56 MB ZIP)",
-    "percent": 100,
-    "current_page": 62,
-    "total_pages": 62,
-    "updated_at": "2026-12-01T15:09:38.300447+00:00",
-    "zip_size_mb": 4.56,
-    "release_tag": "flipbook-virtua-cop-2-arcade-manual-82087df80d",
-    "zip_url": "https://github.com/igiteam/pdftoflipbook/releases/download/flipbook-virtua-cop-2-arcade-manual-82087df80d/flipbook_82087df80dbeceb15a4e902002f584c3.zip",
-    "cover_url": "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/flipbookfavs/82087df80dbeceb15a4e902002f584c3_cover.png",
-    "og_image_url": "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/flipbookfavs/82087df80dbeceb15a4e902002f584c3_cover.png",
-    "html_url": "https://html.macosxjs.com/?https%3A%2F%2Fraw.githubusercontent.com%2Figiteam%2Fpdftoflipbook%2Frefs%2Fheads%2Fmain%2Fraw_flipbooks%2Fvirtua_cop_2_arcade_manual%2Fvirtua_cop_2_arcade_manual_flipbook.html",
-    "raw_html_url": "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/raw_flipbooks/virtua_cop_2_arcade_manual/virtua_cop_2_arcade_manual_flipbook.html",
-    "raw_dir": "raw_flipbooks/virtua_cop_2_arcade_manual"
   },
   "caec8503d3e547eeed37b2553762153d": {
     "id": "caec8503d3e547eeed37b2553762153d",
