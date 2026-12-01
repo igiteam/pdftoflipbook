@@ -52,7 +52,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Run convert_flipbook.py with periodic magazin-progress.json sync
+      - name: Run convert_flipbook.py with periodic progress sync
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -63,19 +63,16 @@ jobs:
           set -o pipefail
 
           sync_progress() {
-            if [ ! -f "magazin-progress.json" ]; then
-              return 0
-            fi
-            git add magazin-progress.json
+            git add progress/ magazin-progress.json 2>/dev/null || git add magazin-progress.json 2>/dev/null || true
             if git diff --staged --quiet; then
-              git reset HEAD -- magazin-progress.json >/dev/null 2>&1 || true
+              git reset HEAD -- progress/ magazin-progress.json >/dev/null 2>&1 || true
               return 0
             fi
-            git commit -m "Update magazin-progress.json" >/dev/null 2>&1 || return 0
+            git commit -m "Update progress state" >/dev/null 2>&1 || return 0
             git fetch origin main >/dev/null 2>&1 || true
             if ! git rebase origin/main >/dev/null 2>&1; then
-              git checkout --ours -- magazin-progress.json >/dev/null 2>&1 || true
-              git add magazin-progress.json >/dev/null 2>&1 || true
+              git checkout --ours -- progress/ magazin-progress.json >/dev/null 2>&1 || true
+              git add progress/ magazin-progress.json >/dev/null 2>&1 || true
               git rebase --continue >/dev/null 2>&1 || git rebase --abort >/dev/null 2>&1 || true
             fi
             git push origin main >/dev/null 2>&1 || true
@@ -101,14 +98,14 @@ jobs:
           sync_progress || true
           exit "$EXIT_CODE"
 
-      - name: Commit updated magazines.json, flipbookfavs, and magazin-progress.json
+      - name: Commit updated magazines.json, flipbookfavs, progress, and raw_flipbooks
         if: always()
         run: |
-          git add magazines.json flipbookfavs/ magazin-progress.json raw_flipbooks/ 2>/dev/null || git add magazines.json magazin-progress.json raw_flipbooks/ 2>/dev/null || true
+          git add -A magazines.json flipbookfavs/ progress/ magazin-progress.json raw_flipbooks/ 2>/dev/null || true
           if ! git diff --staged --quiet; then
-            git commit -m "Update magazines.json, flipbookfavs, magazin-progress.json, and raw_flipbooks"
+            git commit -m "Update magazines.json, flipbookfavs, progress, and raw_flipbooks"
             git fetch origin main
-            git rebase origin/main || (git checkout --ours -- magazines.json flipbookfavs/ magazin-progress.json raw_flipbooks/ && git add magazines.json flipbookfavs/ magazin-progress.json raw_flipbooks/ && git rebase --continue)
+            git rebase origin/main || (git checkout --ours -- magazines.json flipbookfavs/ progress/ magazin-progress.json raw_flipbooks/ && git add -A magazines.json flipbookfavs/ progress/ magazin-progress.json raw_flipbooks/ && git rebase --continue)
             git push origin main
           else
             echo "No catalog, favicon, progress, or raw flipbook changes to commit."
