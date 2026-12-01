@@ -4,11 +4,14 @@
   "display_title": "181 - Spider-Man 044 (1994)",
   "source_url": "https://archive.org/download/the-amazing-spider-man-comic-series/181%20-%20Spider-Man%20044%20%281994%29.pdf",
   "format": "pdf",
-  "stage": "rendering",
+  "stage": "uploading",
   "status": "in_progress",
-  "message": "Rendering page 20 of 24",
-  "percent": 62,
-  "current_page": 20,
+  "message": "Uploading flipbook_05988486501b99435771c141abc22d4d.zip (46.55 MB) to GitHub Release...",
+  "percent": 88,
+  "current_page": 24,
   "total_pages": 24,
-  "updated_at": "2026-12-01T14:48:38.534924+00:00"
+  "updated_at": "2026-12-01T14:48:47.115156+00:00",
+  "zip_size_mb": 46.55,
+  "release_tag": "flipbook-181-spider-man-044-1994-0598848650",
+  "raw_dir": "raw_flipbooks/181_Spider_Man_044_1994"
 }
