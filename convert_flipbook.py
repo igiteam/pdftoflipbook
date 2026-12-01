@@ -19,7 +19,7 @@ import urllib.request
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 DEFAULT_PLACEHOLDER_COVER = "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/123x180.png"
@@ -28,7 +28,8 @@ DEFAULT_ICON_SVG = (
     "%3Crect width='100' height='100' fill='%23667eea'/%3E"
     "%3Ctext x='50' y='70' text-anchor='middle' fill='white' font-size='60'%3E📖%3C/text%3E%3C/svg%3E"
 )
-DEFAULT_PAGES_BASE_URL = "https://flipbookme.github.io"
+DEFAULT_RAW_DIR = "raw_flipbooks"
+DEFAULT_HTML_PROXY = "https://html.macosxjs.com/?"
 JQUERY_FALLBACK_URLS = [
     "https://cdn.jsdelivr.net/gh/igiteam/pdftoflipbook@main/jquery-1.12.4.min.js",
     "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/jquery-1.12.4.min.js",
@@ -77,21 +78,84 @@ def detect_format(url: str, requested_format: str, magic_bytes: bytes) -> str:
     raise RuntimeError(f"Could not detect PDF or CBZ format from URL or file signature: {url}")
 
 
-def resolve_progress_file(progress_arg: str, cache_key: str) -> Path | None:
+def resolve_progress_root(progress_arg: str) -> Path:
     raw = (progress_arg or "").strip()
     if not raw:
-        return None
+        return Path("progress")
     p = Path(raw)
-    if p.suffix.lower() == ".json" and p.name != "magazin-progress.json":
-        return p
-    base_dir = p if (p.is_dir() or raw.endswith("/") or raw == "progress") else Path("progress")
-    if p.name == "magazin-progress.json" and p.parent != Path("."):
-        base_dir = p.parent / "progress"
-    return base_dir / f"{cache_key}.json"
+    if p.suffix.lower() == ".json":
+        return p.parent / "progress" if p.parent != Path(".") else Path("progress")
+    if p.name in {"inprogress", "completed", "failed"}:
+        return p.parent if p.parent != Path(".") else Path(".")
+    return p
 
 
-def write_progress(
-    progress_path: Path | None,
+def resolve_progress_summary_file(progress_arg: str, progress_root: Path) -> Path:
+    raw = (progress_arg or "").strip()
+    if raw:
+        p = Path(raw)
+        if p.suffix.lower() == ".json":
+            return p
+    return (progress_root.parent if progress_root.name == "progress" else progress_root) / "magazin-progress.json"
+
+
+def _atomic_write_json(target_path: Path, payload: dict) -> None:
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target_path.with_name(f".{target_path.name}.{os.getpid()}.tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp_path, target_path)
+
+
+def _remove_if_exists(path: Path) -> None:
+    try:
+        if path.exists():
+            path.unlink()
+    except Exception as exc:
+        print(f"Warning: could not remove {path}: {exc}", flush=True)
+
+
+def rebuild_magazin_progress(progress_root: Path, summary_file: Path) -> dict:
+    merged: dict[str, dict] = {}
+    folder_specs = [
+        ("inprogress", "in_progress"),
+        ("failed", "failed"),
+        ("completed", "completed"),
+    ]
+
+    for folder_name, forced_status in folder_specs:
+        folder_dir = progress_root / folder_name
+        if not folder_dir.is_dir():
+            continue
+        for json_file in sorted(folder_dir.glob("*.json")):
+            try:
+                raw_data = json.loads(json_file.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if not isinstance(raw_data, dict):
+                continue
+
+            job_id = str(raw_data.get("id") or json_file.stem).strip().lower()
+            if not job_id:
+                continue
+
+            entry = dict(raw_data)
+            entry["id"] = job_id
+            entry["status"] = forced_status
+            if forced_status == "completed":
+                entry["percent"] = 100
+                entry["stage"] = "completed"
+            elif forced_status == "in_progress":
+                entry["percent"] = max(0, min(95, int(entry.get("percent") or 0)))
+
+            merged[job_id] = entry
+
+    _atomic_write_json(summary_file, merged)
+    return merged
+
+
+def write_progress_state(
+    progress_root: Path,
+    summary_file: Path,
     cache_key: str,
     *,
     title: str,
@@ -106,19 +170,26 @@ def write_progress(
     total_pages: int = 0,
     extra: dict | None = None,
 ) -> None:
-    if not progress_path:
-        return
+    job_id = str(cache_key).strip().lower()
+    norm_status = "completed" if status == "completed" else ("failed" if status == "failed" else "in_progress")
+    target_folder = "completed" if norm_status == "completed" else ("failed" if norm_status == "failed" else "inprogress")
+
+    if norm_status == "completed":
+        clamped_percent = 100
+    elif norm_status == "failed":
+        clamped_percent = max(0, min(100, int(percent)))
+    else:
+        clamped_percent = max(0, min(95, int(percent)))
 
     try:
-        clamped_percent = max(0, min(100, int(percent)))
         entry: dict = {
-            "id": cache_key,
+            "id": job_id,
             "title": title,
             "display_title": display_title,
             "source_url": source_url,
             "format": fmt,
-            "stage": stage,
-            "status": status,
+            "stage": "completed" if norm_status == "completed" else stage,
+            "status": norm_status,
             "message": message,
             "percent": clamped_percent,
             "current_page": int(current_page),
@@ -128,12 +199,21 @@ def write_progress(
         if extra:
             entry.update(extra)
 
-        progress_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = progress_path.with_suffix(progress_path.suffix + ".tmp")
-        tmp_path.write_text(json.dumps(entry, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        os.replace(tmp_path, progress_path)
+        dest_file = progress_root / target_folder / f"{job_id}.json"
+        _atomic_write_json(dest_file, entry)
+
+        if target_folder == "completed":
+            _remove_if_exists(progress_root / "inprogress" / f"{job_id}.json")
+            _remove_if_exists(progress_root / "failed" / f"{job_id}.json")
+        elif target_folder == "failed":
+            _remove_if_exists(progress_root / "inprogress" / f"{job_id}.json")
+        else:
+            _remove_if_exists(progress_root / "completed" / f"{job_id}.json")
+            _remove_if_exists(progress_root / "failed" / f"{job_id}.json")
+
+        rebuild_magazin_progress(progress_root, summary_file)
     except Exception as exc:
-        print(f"Warning: could not update {progress_path}: {exc}", flush=True)
+        print(f"Warning: could not update progress under {progress_root}: {exc}", flush=True)
 
 
 def download_file(url: str, dest_path: Path, timeout: int = 180) -> bytes:
@@ -221,7 +301,6 @@ def extract_cbz_to_pages(cbz_path: Path, out_dir: Path, pdf_name: str, on_page=N
             raise RuntimeError("No image pages found inside CBZ archive.")
 
         total = len(image_files)
-        # Original flipbook script loads `${title}_page_${pageNum}.png`, so output PNGs
         for idx, src_img in enumerate(image_files, start=1):
             dest_png = out_dir / f"{pdf_name}_page_{idx}.png"
             if src_img.suffix.lower() == ".png":
@@ -332,7 +411,6 @@ def create_meta_og_image(
         with Image.open(first_page_png) as raw_page:
             page_rgba = raw_page.convert("RGBA")
 
-        # 1. Enlarged + blurred background
         bg = ImageOps.fit(
             page_rgba,
             (int(width * 1.2), int(height * 1.2)),
@@ -342,11 +420,9 @@ def create_meta_og_image(
         canvas = Image.new("RGBA", (width, height), (26, 26, 46, 255))
         canvas.paste(bg, ((width - bg.width) // 2, (height - bg.height) // 2))
 
-        # 2. Dark overlay for contrast/readability
         overlay = Image.new("RGBA", (width, height), (0, 0, 0, 128))
         canvas = Image.alpha_composite(canvas, overlay)
 
-        # 3. Clear centered page 1 preview
         max_img_w = int(width * 0.70)
         max_img_h = int(height * 0.62)
         scale = min(
@@ -361,7 +437,6 @@ def create_meta_og_image(
         img_y = 28 + (max_img_h - img_h) // 2
         canvas.paste(clear_page, (img_x, img_y), clear_page)
 
-        # 4. Title & page count text below cover
         draw = ImageDraw.Draw(canvas)
         font_title = _load_ui_font(28, bold=True)
         font_meta = _load_ui_font(18, bold=False)
@@ -1195,8 +1270,8 @@ def generate_flipbook_html(
         "                }, { passive: false });\n"
         "\n"
         "                container.addEventListener('touchmove', function (e) {\n"
-        "                    if (!pageScrollDragging) return;\n"
         "                    e.preventDefault();\n"
+        "                    if (!pageScrollDragging) return;\n"
         "                    var delta = e.touches[0].clientY - pageTrackStartY;\n"
         "                    var newScroll = pageTrackStartScroll + delta;\n"
         "                    track.style.transform = 'translateY(' + newScroll + 'px)';\n"
@@ -1509,13 +1584,18 @@ def main() -> int:
     parser.add_argument("--format", default="auto", choices=["auto", "pdf", "cbz"], help="Source format")
     parser.add_argument("--domain", default=os.environ.get("DOMAIN_NAME", ""), help="Optional domain for OG tags")
     parser.add_argument(
-        "--pages-base-url",
-        default=os.environ.get("FLIPBOOK_PAGES_BASE_URL", DEFAULT_PAGES_BASE_URL),
-        help="Base URL for hosted flipbook HTML pages (default: https://flipbookme.github.io)",
+        "--raw-dir",
+        default=os.environ.get("FLIPBOOK_RAW_DIR", DEFAULT_RAW_DIR),
+        help="Base folder for per-filename raw flipbook directories (default: raw_flipbooks)",
+    )
+    parser.add_argument(
+        "--html-proxy",
+        default=os.environ.get("FLIPBOOK_HTML_PROXY", DEFAULT_HTML_PROXY),
+        help="HTML viewer proxy prefix (default: https://html.macosxjs.com/?)",
     )
     parser.add_argument("--favs-dir", default="flipbookfavs", help="Directory to save cover, square favicon & OG meta images")
     parser.add_argument("--catalog", default="magazines.json", help="Path to catalog JSON file")
-    parser.add_argument("--progress", default="progress", help="Progress directory or JSON path (writes progress/{id}.json)")
+    parser.add_argument("--progress", default="progress", help="Progress directory or magazin-progress.json path")
     parser.add_argument("--progress-interval-pages", type=int, default=10, help="Update progress every N pages")
     parser.add_argument("--progress-interval-sec", type=float, default=10.0, help="Minimum seconds between page progress writes")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/repo for GitHub Releases")
@@ -1530,12 +1610,23 @@ def main() -> int:
     display_title = args.title.strip() or infer_title_from_url(source_url)
     pdf_name = sanitize_pdf_name(display_title)
     slug = make_slug(pdf_name)
-    cache_key = hashlib.md5(source_url.encode("utf-8")).hexdigest()
+    cache_key = hashlib.md5(source_url.encode("utf-8")).hexdigest().lower()
     favs_dir = Path(args.favs_dir)
-    progress_path = resolve_progress_file(args.progress, cache_key)
+    progress_root = resolve_progress_root(args.progress)
+    summary_file = resolve_progress_summary_file(args.progress, progress_root)
     requested_fmt = (args.format or "auto").strip().lower()
-    pages_base_url = (args.pages_base_url or DEFAULT_PAGES_BASE_URL).strip().rstrip("/")
-    hosted_html_url = f"{pages_base_url}/flipbooks/{slug}/{pdf_name}_flipbook.html"
+
+    raw_base_dir = Path((args.keep_dir or args.raw_dir or DEFAULT_RAW_DIR).strip().strip("/"))
+    per_book_raw_dir = raw_base_dir / pdf_name
+    raw_repo = (args.repo or "igiteam/pdftoflipbook").strip().strip("/")
+    raw_html_url = (
+        f"https://raw.githubusercontent.com/{raw_repo}/refs/heads/main/"
+        f"{per_book_raw_dir.as_posix().lstrip('./')}/{pdf_name}_flipbook.html"
+    )
+    proxy_prefix = args.html_proxy or DEFAULT_HTML_PROXY
+    if not proxy_prefix.endswith(("?", "=")):
+        proxy_prefix = proxy_prefix + ("&" if "?" in proxy_prefix else "?")
+    proxied_html_url = f"{proxy_prefix}{quote(raw_html_url, safe='')}"
 
     def record_progress(
         stage: str,
@@ -1547,8 +1638,9 @@ def main() -> int:
         fmt_val: str | None = None,
         extra: dict | None = None,
     ) -> None:
-        write_progress(
-            progress_path,
+        write_progress_state(
+            progress_root,
+            summary_file,
             cache_key,
             title=pdf_name,
             display_title=display_title,
@@ -1604,7 +1696,6 @@ def main() -> int:
                 if not is_milestone:
                     return
                 last_progress_write = now
-                # Rendering/extraction spans 12% -> 72%
                 pct = 12 + int(((page_num / max(1, total)) * 60))
                 verb = "Rendering" if fmt == "pdf" else "Extracting"
                 record_progress(
@@ -1650,16 +1741,14 @@ def main() -> int:
                 og_image_url=og_image_url,
                 cache_key=cache_key,
                 domain=args.domain.strip(),
-                html_url=hosted_html_url,
+                html_url=proxied_html_url,
             )
             (flipbook_dir / f"{pdf_name}_flipbook.html").write_text(html_content, encoding="utf-8")
             (flipbook_dir / "index.html").write_text(html_content, encoding="utf-8")
 
-            if args.keep_dir:
-                target_keep = Path(args.keep_dir)
-                if target_keep.exists():
-                    shutil.rmtree(target_keep)
-                shutil.copytree(flipbook_dir, target_keep)
+            if per_book_raw_dir.exists():
+                shutil.rmtree(per_book_raw_dir)
+            shutil.copytree(flipbook_dir, per_book_raw_dir)
 
             record_progress(
                 stage="packaging",
@@ -1669,6 +1758,7 @@ def main() -> int:
                 current_page=page_count,
                 total_pages=page_count,
                 fmt_val=fmt,
+                extra={"raw_dir": per_book_raw_dir.as_posix()},
             )
 
             zip_filename = f"flipbook_{cache_key}.zip"
@@ -1692,7 +1782,7 @@ def main() -> int:
                     current_page=page_count,
                     total_pages=page_count,
                     fmt_val=fmt,
-                    extra={"zip_size_mb": zip_mb, "release_tag": tag},
+                    extra={"zip_size_mb": zip_mb, "release_tag": tag, "raw_dir": per_book_raw_dir.as_posix()},
                 )
                 zip_url = upload_release_asset(
                     repo=args.repo,
@@ -1706,11 +1796,11 @@ def main() -> int:
                 stage="catalog",
                 status="in_progress",
                 message="Updating magazines.json catalog...",
-                percent=96,
+                percent=95,
                 current_page=page_count,
                 total_pages=page_count,
                 fmt_val=fmt,
-                extra={"zip_size_mb": zip_mb, "release_tag": tag, "zip_url": zip_url},
+                extra={"zip_size_mb": zip_mb, "release_tag": tag, "zip_url": zip_url, "raw_dir": per_book_raw_dir.as_posix()},
             )
 
             now_dt = datetime.now(timezone.utc)
@@ -1721,7 +1811,8 @@ def main() -> int:
                 "page_count": page_count,
                 "created_at": now_dt.isoformat(),
                 "timestamp": int(now_dt.timestamp()),
-                "html_url": hosted_html_url,
+                "html_url": proxied_html_url,
+                "raw_html_url": raw_html_url,
                 "zip_url": zip_url,
                 "cover_url": cover_url,
                 "og_image_url": og_image_url,
@@ -1749,6 +1840,9 @@ def main() -> int:
                     "zip_url": zip_url,
                     "cover_url": cover_url,
                     "og_image_url": og_image_url,
+                    "html_url": proxied_html_url,
+                    "raw_html_url": raw_html_url,
+                    "raw_dir": per_book_raw_dir.as_posix(),
                 },
             )
     except Exception as exc:
