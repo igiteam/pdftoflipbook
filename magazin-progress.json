@@ -1,17 +1,17 @@
 {
   "671da26d86cfbda61d97ad528bc6d06b": {
     "id": "671da26d86cfbda61d97ad528bc6d06b",
-    "title": "dark-escape-4d-arcade-manual",
+    "title": "dark_escape_4d_arcade_manual",
     "display_title": "dark-escape-4d-arcade-manual",
     "source_url": "https://data2.manualslib.com/pdf7/193/19288/1928706-bandai_namco/dark_escape_4d.pdf?a80cc5b30adec23eef17d38feb7245e8&take=binary",
     "format": "pdf",
-    "stage": "queued",
+    "stage": "rendering",
     "status": "in_progress",
-    "message": "Queued \u2014 preparing runner environment...",
-    "percent": 2,
-    "current_page": 0,
-    "total_pages": 0,
-    "updated_at": "2026-12-01T15:15:52.069405+00:00"
+    "message": "Rendering page 10 of 209",
+    "percent": 14,
+    "current_page": 10,
+    "total_pages": 209,
+    "updated_at": "2026-12-01T15:16:09.706054+00:00"
   },
   "05988486501b99435771c141abc22d4d": {
     "id": "05988486501b99435771c141abc22d4d",
