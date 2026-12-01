@@ -623,12 +623,24 @@
             return raw.trim();
         }
 
+        function buildUncachedJsonUrl(baseUrl) {
+            const sep = baseUrl.includes('?') ? '&' : '?';
+            return `${baseUrl}${sep}_t=${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        }
+
         async function loadMagazinesFromJson() {
             const shelfDiv = document.getElementById('bigshelf');
             shelfDiv.innerHTML = '<div class="loading">📚 LOADING MAGAZINES FROM ARCHIVE...</div>';
 
             try {
-                const response = await fetch(jsonUrl);
+                const freshUrl = buildUncachedJsonUrl(jsonUrl);
+                const response = await fetch(freshUrl, {
+                    cache: 'no-store',
+                    headers: {
+                        'Cache-Control': 'no-cache, no-store, must-revalidate',
+                        'Pragma': 'no-cache'
+                    }
+                });
                 if (!response.ok) {
                     throw new Error(`HTTP error! status: ${response.status}`);
                 }
