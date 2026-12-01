@@ -4,11 +4,14 @@
   "display_title": "176 - Spider-Man 039 (1993)",
   "source_url": "https://archive.org/download/the-amazing-spider-man-comic-series/176%20-%20Spider-Man%20039%20%281993%29.pdf",
   "format": "pdf",
-  "stage": "rendering",
+  "stage": "uploading",
   "status": "in_progress",
-  "message": "Rendering page 10 of 24",
-  "percent": 37,
-  "current_page": 10,
+  "message": "Uploading flipbook_caec8503d3e547eeed37b2553762153d.zip (39.17 MB) to GitHub Release...",
+  "percent": 88,
+  "current_page": 24,
   "total_pages": 24,
-  "updated_at": "2026-12-01T14:26:29.039754+00:00"
+  "updated_at": "2026-12-01T14:27:03.278892+00:00",
+  "zip_size_mb": 39.17,
+  "release_tag": "flipbook-176-spider-man-039-1993-caec8503d3",
+  "raw_dir": "raw_flipbooks/176_Spider_Man_039_1993"
 }
