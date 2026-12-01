@@ -1,21 +1,4 @@
 {
-  "1ea6cbce43b9e2b8f84fc717ed45dcf0": {
-    "id": "1ea6cbce43b9e2b8f84fc717ed45dcf0",
-    "title": "mission_impossible_arcade_dlx_manual",
-    "display_title": "mission-impossible-arcade-dlx-manual",
-    "source_url": "https://data2.manualslib.com/cpdf/51/253/25219/1b1593.pdf?take=binary",
-    "format": "pdf",
-    "stage": "uploading",
-    "status": "in_progress",
-    "message": "Uploading flipbook_1ea6cbce43b9e2b8f84fc717ed45dcf0.zip (41.8 MB) to GitHub Release...",
-    "percent": 88,
-    "current_page": 130,
-    "total_pages": 130,
-    "updated_at": "2026-12-01T15:05:53.882448+00:00",
-    "zip_size_mb": 41.8,
-    "release_tag": "flipbook-mission-impossible-arcade-dlx-manual-1ea6cbce43",
-    "raw_dir": "raw_flipbooks/mission_impossible_arcade_dlx_manual"
-  },
   "05988486501b99435771c141abc22d4d": {
     "id": "05988486501b99435771c141abc22d4d",
     "title": "181_Spider_Man_044_1994",
@@ -37,6 +20,28 @@
     "html_url": "https://html.macosxjs.com/?https%3A%2F%2Fraw.githubusercontent.com%2Figiteam%2Fpdftoflipbook%2Frefs%2Fheads%2Fmain%2Fraw_flipbooks%2F181_Spider_Man_044_1994%2F181_Spider_Man_044_1994_flipbook.html",
     "raw_html_url": "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/raw_flipbooks/181_Spider_Man_044_1994/181_Spider_Man_044_1994_flipbook.html",
     "raw_dir": "raw_flipbooks/181_Spider_Man_044_1994"
+  },
+  "1ea6cbce43b9e2b8f84fc717ed45dcf0": {
+    "id": "1ea6cbce43b9e2b8f84fc717ed45dcf0",
+    "title": "mission_impossible_arcade_dlx_manual",
+    "display_title": "mission-impossible-arcade-dlx-manual",
+    "source_url": "https://data2.manualslib.com/cpdf/51/253/25219/1b1593.pdf?take=binary",
+    "format": "pdf",
+    "stage": "completed",
+    "status": "completed",
+    "message": "Completed 130 pages (41.8 MB ZIP)",
+    "percent": 100,
+    "current_page": 130,
+    "total_pages": 130,
+    "updated_at": "2026-12-01T15:05:58.274762+00:00",
+    "zip_size_mb": 41.8,
+    "release_tag": "flipbook-mission-impossible-arcade-dlx-manual-1ea6cbce43",
+    "zip_url": "https://github.com/igiteam/pdftoflipbook/releases/download/flipbook-mission-impossible-arcade-dlx-manual-1ea6cbce43/flipbook_1ea6cbce43b9e2b8f84fc717ed45dcf0.zip",
+    "cover_url": "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/flipbookfavs/1ea6cbce43b9e2b8f84fc717ed45dcf0_cover.png",
+    "og_image_url": "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/flipbookfavs/1ea6cbce43b9e2b8f84fc717ed45dcf0_cover.png",
+    "html_url": "https://html.macosxjs.com/?https%3A%2F%2Fraw.githubusercontent.com%2Figiteam%2Fpdftoflipbook%2Frefs%2Fheads%2Fmain%2Fraw_flipbooks%2Fmission_impossible_arcade_dlx_manual%2Fmission_impossible_arcade_dlx_manual_flipbook.html",
+    "raw_html_url": "https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/raw_flipbooks/mission_impossible_arcade_dlx_manual/mission_impossible_arcade_dlx_manual_flipbook.html",
+    "raw_dir": "raw_flipbooks/mission_impossible_arcade_dlx_manual"
   },
   "5f3ad5bf649bc9beaa56537a25951ce1": {
     "id": "5f3ad5bf649bc9beaa56537a25951ce1",
