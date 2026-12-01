@@ -1,4 +1,18 @@
 {
+  "82087df80dbeceb15a4e902002f584c3": {
+    "id": "82087df80dbeceb15a4e902002f584c3",
+    "title": "virtua-cop-2-arcade-manual",
+    "display_title": "virtua-cop-2-arcade-manual",
+    "source_url": "https://data2.manualslib.com/cpdf/86/426/42509/e027f0.pdf?take=binary",
+    "format": "pdf",
+    "stage": "queued",
+    "status": "in_progress",
+    "message": "Queued \u2014 preparing runner environment...",
+    "percent": 2,
+    "current_page": 0,
+    "total_pages": 0,
+    "updated_at": "2026-12-01T15:08:59.545719+00:00"
+  },
   "05988486501b99435771c141abc22d4d": {
     "id": "05988486501b99435771c141abc22d4d",
     "title": "181_Spider_Man_044_1994",
