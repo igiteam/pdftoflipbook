@@ -4,11 +4,14 @@
   "display_title": "virtua-cop-2-arcade-manual",
   "source_url": "https://data2.manualslib.com/cpdf/86/426/42509/e027f0.pdf?take=binary",
   "format": "pdf",
-  "stage": "rendering",
+  "stage": "uploading",
   "status": "in_progress",
-  "message": "Rendering page 40 of 62",
-  "percent": 50,
-  "current_page": 40,
+  "message": "Uploading flipbook_82087df80dbeceb15a4e902002f584c3.zip (4.56 MB) to GitHub Release...",
+  "percent": 88,
+  "current_page": 62,
   "total_pages": 62,
-  "updated_at": "2026-12-01T15:14:32.688127+00:00"
+  "updated_at": "2026-12-01T15:14:41.156190+00:00",
+  "zip_size_mb": 4.56,
+  "release_tag": "flipbook-virtua-cop-2-arcade-manual-82087df80d",
+  "raw_dir": "raw_flipbooks/virtua_cop_2_arcade_manual"
 }
