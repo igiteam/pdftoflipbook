@@ -373,9 +373,9 @@
             </div>
 
             <div class="lookup-row">
-                <input type="text" id="lookupInput" class="lookup-input" placeholder="Watch by Job ID (MD5) or paste a source PDF/CBZ URL...">
-                <button class="btn btn-primary" id="watchBtn">➕ Watch Job</button>
-                <button class="btn btn-secondary" id="clearCompletedBtn">🧹 Clear Completed</button>
+                <input type="text" id="lookupInput" class="lookup-input" placeholder="Lookup by Job ID (MD5) or paste a source PDF/CBZ URL...">
+                <button class="btn btn-primary" id="watchBtn">🔎 Lookup Job</button>
+                <button class="btn btn-secondary" id="clearCompletedBtn">🧹 Clear Completed View</button>
             </div>
 
             <div class="summary-bar" id="summaryBar">
@@ -412,7 +412,6 @@
         const CATALOG_JSON_URL = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/magazines.json';
         const PROGRESS_DIR_RAW_BASE = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/progress';
         const LEGACY_PROGRESS_JSON_URL = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/magazin-progress.json';
-        const TRACKED_JOBS_STORAGE_KEY = 'flipbook_tracked_jobs_v1';
         const REFRESH_INTERVAL_MS = 5000;
 
         const filterSwitches = {
@@ -421,6 +420,8 @@
             failed: false
         };
         const expandedRawJsonIds = new Set();
+        const sessionLookupIds = new Set();
+        const dismissedCompletedIds = new Set();
         let latestMergedJobs = [];
         let refreshHookTimer = null;
         let isRefreshing = false;
@@ -450,25 +451,7 @@
             return div.innerHTML;
         }
 
-        function getTrackedJobs() {
-            try {
-                const raw = localStorage.getItem(TRACKED_JOBS_STORAGE_KEY);
-                const parsed = raw ? JSON.parse(raw) : [];
-                return Array.isArray(parsed) ? parsed : [];
-            } catch {
-                return [];
-            }
-        }
-
-        function setTrackedJobs(jobs) {
-            try {
-                localStorage.setItem(TRACKED_JOBS_STORAGE_KEY, JSON.stringify(jobs.slice(0, 40)));
-            } catch {
-                // Ignore storage errors
-            }
-        }
-
-        async function sha256OrMd5IdFromInput(rawInput) {
+        async function md5IdFromInput(rawInput) {
             const trimmed = String(rawInput || '').trim();
             if (!trimmed) return '';
             if (/^[a-f0-9]{32}$/i.test(trimmed)) {
@@ -639,7 +622,7 @@
             return { entry: null, sourceFolder: null };
         }
 
-        async function fetchLegacyProgressMap() {
+        async function fetchProgressMap() {
             const data = await tryFetchJson(LEGACY_PROGRESS_JSON_URL);
             return data && typeof data === 'object' ? data : {};
         }
@@ -687,14 +670,18 @@
         function renderFilteredJobs() {
             syncSwitchUI();
             const grid = document.getElementById('jobsGrid');
-            const visibleJobs = latestMergedJobs.filter(job => Boolean(filterSwitches[job.status]));
+            const visibleJobs = latestMergedJobs.filter(job => {
+                if (!filterSwitches[job.status]) return false;
+                if (job.status === 'completed' && dismissedCompletedIds.has(job.id)) return false;
+                return true;
+            });
 
             if (!visibleJobs.length) {
                 const enabledLabels = Object.entries(filterSwitches)
                     .filter(([, on]) => on)
                     .map(([k]) => (k === 'in_progress' ? 'Active' : k.charAt(0).toUpperCase() + k.slice(1)));
                 const modeHint = enabledLabels.length
-                    ? `No ${enabledLabels.join(' or ')} conversions right now.`
+                    ? `No ${enabledLabels.join(' or ')} conversions in progress JSON right now.`
                     : 'All status switches are off. Toggle Active, Completed, or Failed above to view jobs.';
                 grid.innerHTML = `<div class="empty-state">${escapeHtml(modeHint)}</div>`;
                 return;
@@ -769,8 +756,7 @@
             if (isRefreshing) return;
             isRefreshing = true;
             try {
-                const tracked = getTrackedJobs();
-                const legacyMap = await fetchLegacyProgressMap();
+                const progressMap = await fetchProgressMap();
                 const catalogItems = await fetchCatalogItems();
                 const catalogById = new Map();
                 for (const item of catalogItems) {
@@ -778,30 +764,30 @@
                     if (normId && !catalogById.has(normId)) catalogById.set(normId, item);
                 }
 
+                // JSON progress files are the source of truth; sessionLookupIds only checks explicit lookups
                 const candidateIds = new Set();
-                for (const t of tracked) {
-                    const normId = normalizeJobId(t && t.id);
-                    if (normId) candidateIds.add(normId);
-                }
-                for (const k of Object.keys(legacyMap || {})) {
+                for (const k of Object.keys(progressMap || {})) {
                     const normId = normalizeJobId(k);
                     if (normId) candidateIds.add(normId);
                 }
-                for (const normId of catalogById.keys()) {
-                    candidateIds.add(normId);
+                for (const normId of sessionLookupIds) {
+                    if (normId) candidateIds.add(normId);
                 }
 
                 const merged = [];
                 for (const id of candidateIds) {
-                    const base = tracked.find(x => x && normalizeJobId(x.id) === id) || { id };
                     const { entry: folderEntry, sourceFolder } = await fetchFolderJobProgress(id);
-                    const legacy = legacyMap && (legacyMap[id] || Object.entries(legacyMap).find(([k]) => normalizeJobId(k) === id)?.[1]) || null;
-                    const live = folderEntry || legacy || {};
-                    const cat = catalogById.get(id) || null;
+                    const mapEntry = progressMap && (progressMap[id] || Object.entries(progressMap).find(([k]) => normalizeJobId(k) === id)?.[1]) || null;
+                    const live = folderEntry || mapEntry;
+                    if (!live) {
+                        // Ignore session lookup IDs that do not exist in any JSON progress file
+                        continue;
+                    }
 
-                    let status = live.status || base.status || 'in_progress';
-                    let percent = Number(live.percent ?? base.percent ?? 10);
-                    let message = live.message || base.message || 'Queued — waiting for progress update';
+                    const cat = catalogById.get(id) || null;
+                    let status = live.status || 'in_progress';
+                    let percent = Number(live.percent ?? 10);
+                    let message = live.message || 'Queued — waiting for progress update';
                     let currentPage = Number(live.current_page || 0);
                     let totalPages = Number(live.total_pages || (cat && cat.page_count) || 0);
 
@@ -821,38 +807,30 @@
                         percent = Math.max(5, Math.min(95, percent));
                     }
 
-                    const rawJsonObj = folderEntry || legacy || cat || {
-                        id,
-                        status,
-                        percent,
-                        message,
-                        source_url: base.source_url || ''
-                    };
-
                     merged.push({
                         id,
-                        title: live.display_title || live.title || (cat && (cat.display_title || cat.title)) || base.title || id.slice(0, 10),
-                        source_url: live.source_url || (cat && cat.source_url) || base.source_url || '',
+                        title: live.display_title || live.title || (cat && (cat.display_title || cat.title)) || id.slice(0, 10),
+                        source_url: live.source_url || (cat && cat.source_url) || '',
                         stage: live.stage || (status === 'completed' ? 'completed' : 'queued'),
                         status,
                         percent: Math.max(0, Math.min(100, percent)),
                         message,
                         current_page: currentPage,
                         total_pages: totalPages,
-                        updated_at: live.updated_at || (cat && cat.created_at) || base.updated_at || '',
-                        started_at: base.started_at || 0,
+                        updated_at: live.updated_at || (cat && cat.created_at) || '',
+                        started_at: 0,
                         html_url: (cat && (cat.html_url || cat.viewer_url)) || '',
                         zip_url: (cat && cat.zip_url) || live.zip_url || '',
                         source_folder: sourceFolder,
-                        raw_json: rawJsonObj
+                        raw_json: live
                     });
                 }
 
                 merged.sort((a, b) => {
                     const rank = s => s === 'in_progress' ? 0 : (s === 'failed' ? 1 : 2);
                     if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
-                    const ta = Date.parse(a.updated_at || 0) || a.started_at || 0;
-                    const tb = Date.parse(b.updated_at || 0) || b.started_at || 0;
+                    const ta = Date.parse(a.updated_at || 0) || 0;
+                    const tb = Date.parse(b.updated_at || 0) || 0;
                     return tb - ta;
                 });
 
@@ -904,30 +882,22 @@
             const inputEl = document.getElementById('lookupInput');
             const raw = inputEl.value.trim();
             if (!raw) return;
-            const jobId = normalizeJobId(await sha256OrMd5IdFromInput(raw));
+            const jobId = normalizeJobId(await md5IdFromInput(raw));
             if (!jobId) return;
 
-            const current = getTrackedJobs().filter(j => j && normalizeJobId(j.id) !== jobId);
-            current.unshift({
-                id: jobId,
-                title: /^https?:\/\//i.test(raw) ? raw.split('/').pop() : jobId.slice(0, 12),
-                source_url: /^https?:\/\//i.test(raw) ? raw : '',
-                started_at: Date.now(),
-                status: 'in_progress',
-                percent: 10,
-                message: 'Watching job...',
-                updated_at: new Date().toISOString()
-            });
-            setTrackedJobs(current);
+            sessionLookupIds.add(jobId);
+            dismissedCompletedIds.delete(jobId);
             filterSwitches.in_progress = true;
+            filterSwitches.completed = true;
             inputEl.value = '';
             refreshJobs();
         }
 
         function handleClearCompleted() {
-            const remaining = getTrackedJobs().filter(j => j && j.status === 'in_progress');
-            setTrackedJobs(remaining);
-            refreshJobs();
+            latestMergedJobs
+                .filter(j => j.status === 'completed')
+                .forEach(j => dismissedCompletedIds.add(j.id));
+            renderFilteredJobs();
         }
 
         document.querySelectorAll('.filter-switch').forEach(btn => {
