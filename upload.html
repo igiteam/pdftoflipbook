@@ -538,6 +538,25 @@
         let jobStartedAt = null;
         let lastProgressMessage = '';
 
+        function buildUncachedUrl(baseUrl) {
+            const sep = baseUrl.includes('?') ? '&' : '?';
+            return `${baseUrl}${sep}_t=${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        }
+
+        async function fetchUncachedJson(url) {
+            const response = await fetch(buildUncachedUrl(url), {
+                cache: 'no-store',
+                headers: {
+                    'Cache-Control': 'no-cache, no-store, must-revalidate',
+                    'Pragma': 'no-cache'
+                }
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            return response.json();
+        }
+
         function getTrackedJobs() {
             try {
                 const raw = localStorage.getItem(TRACKED_JOBS_STORAGE_KEY);
@@ -550,9 +569,10 @@
 
         function saveTrackedJob(job) {
             if (!job || !job.id) return;
-            const existing = getTrackedJobs().filter(x => x && x.id !== job.id);
+            const normalizedId = String(job.id).trim().toLowerCase();
+            const existing = getTrackedJobs().filter(x => x && String(x.id || '').trim().toLowerCase() !== normalizedId);
             existing.unshift({
-                id: job.id,
+                id: normalizedId,
                 title: job.title || 'Flipbook Issue',
                 source_url: job.source_url || '',
                 format: job.format || 'auto',
@@ -572,9 +592,10 @@
 
         function updateTrackedJob(jobId, patch) {
             if (!jobId) return;
+            const normalizedId = String(jobId).trim().toLowerCase();
             const list = getTrackedJobs();
             const updated = list.map(item => {
-                if (!item || item.id !== jobId) return item;
+                if (!item || String(item.id || '').trim().toLowerCase() !== normalizedId) return item;
                 return Object.assign({}, item, patch);
             });
             try {
@@ -607,11 +628,18 @@
             }).join('');
         }
 
-        function buildPerJobProgressUrl(jobId, explicitProgressUrl) {
-            if (explicitProgressUrl && explicitProgressUrl.includes('/progress/')) {
-                return explicitProgressUrl;
+        function getCandidateProgressUrls(jobId, explicitProgressUrl) {
+            const id = encodeURIComponent(String(jobId).trim().toLowerCase());
+            const urls = [
+                `${PROGRESS_DIR_RAW_BASE}/completed/${id}.json`,
+                `${PROGRESS_DIR_RAW_BASE}/inprogress/${id}.json`,
+                `${PROGRESS_DIR_RAW_BASE}/failed/${id}.json`,
+                `${PROGRESS_DIR_RAW_BASE}/${id}.json`
+            ];
+            if (explicitProgressUrl && !urls.includes(explicitProgressUrl)) {
+                urls.unshift(explicitProgressUrl);
             }
-            return `${PROGRESS_DIR_RAW_BASE}/${encodeURIComponent(jobId)}.json`;
+            return urls;
         }
 
         function detectFormatFromNameOrUrl(value) {
@@ -737,10 +765,7 @@
         async function loadHistory() {
             const tbody = document.getElementById('historyBody');
             try {
-                const cacheBuster = `${CATALOG_JSON_URL}${CATALOG_JSON_URL.includes('?') ? '&' : '?'}t=${Date.now()}`;
-                const response = await fetch(cacheBuster, { cache: 'no-store' });
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const data = await response.json();
+                const data = await fetchUncachedJson(CATALOG_JSON_URL);
                 const items = Array.isArray(data) ? data : (Array.isArray(data.history) ? data.history : []);
 
                 if (items.length === 0) {
@@ -783,26 +808,33 @@
         }
 
         async function fetchSingleJobProgress(jobId, explicitProgressUrl) {
-            const perJobUrl = buildPerJobProgressUrl(jobId, explicitProgressUrl);
-            try {
-                const res = await fetch(`${perJobUrl}${perJobUrl.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
-                if (res.ok) {
-                    const json = await res.json();
+            const normalizedId = String(jobId || '').trim().toLowerCase();
+            const candidates = getCandidateProgressUrls(normalizedId, explicitProgressUrl);
+
+            for (const candidateUrl of candidates) {
+                try {
+                    const json = await fetchUncachedJson(candidateUrl);
                     if (json && typeof json === 'object') {
-                        return json[jobId] && typeof json[jobId] === 'object' ? json[jobId] : json;
+                        if (json[normalizedId] && typeof json[normalizedId] === 'object') {
+                            return json[normalizedId];
+                        }
+                        if (json[jobId] && typeof json[jobId] === 'object') {
+                            return json[jobId];
+                        }
+                        if (json.id || json.status || json.stage || json.message) {
+                            return json;
+                        }
                     }
+                } catch {
+                    // Try next candidate path
                 }
-            } catch {
-                // Fall back to legacy single-file progress if present
             }
 
             try {
-                const legacyRes = await fetch(`${LEGACY_PROGRESS_JSON_URL}?t=${Date.now()}`, { cache: 'no-store' });
-                if (legacyRes.ok) {
-                    const legacyMap = await legacyRes.json();
-                    if (legacyMap && typeof legacyMap === 'object' && legacyMap[jobId]) {
-                        return legacyMap[jobId];
-                    }
+                const legacyMap = await fetchUncachedJson(LEGACY_PROGRESS_JSON_URL);
+                if (legacyMap && typeof legacyMap === 'object') {
+                    if (legacyMap[normalizedId]) return legacyMap[normalizedId];
+                    if (legacyMap[jobId]) return legacyMap[jobId];
                 }
             } catch {
                 // Ignore
@@ -820,7 +852,8 @@
                 if (entry && typeof entry === 'object') {
                     const updatedTime = entry.updated_at ? Date.parse(entry.updated_at) : 0;
                     if (!updatedTime || updatedTime >= startedAtMs - 15000) {
-                        const pct = Math.max(5, Math.min(100, Number(entry.percent || 10)));
+                        const rawPct = Number(entry.percent || 10);
+                        const pct = entry.status === 'completed' ? 100 : Math.max(5, Math.min(95, rawPct));
                         const msg = entry.message || `Stage: ${entry.stage || 'processing'}`;
                         progressFill.style.width = `${pct}%`;
                         progressText.textContent = `${msg} (${pct}%)`;
@@ -855,7 +888,7 @@
                             progressFill.style.width = '100%';
                             progressText.textContent = `✅ ${msg}`;
                             const catalogItems = await loadHistory();
-                            const catalogMatch = catalogItems.find(it => it && it.id === jobId) || entry;
+                            const catalogMatch = catalogItems.find(it => it && String(it.id || '').toLowerCase() === jobId) || entry;
                             showCompletedResult(catalogMatch, sourceUrl);
                             addLog('✅ Flipbook conversion complete!', 'success');
                             return;
@@ -868,7 +901,7 @@
 
             try {
                 const catalogItems = await loadHistory();
-                const match = catalogItems.find(it => it && (it.id === jobId || (it.source_url === sourceUrl && it.timestamp && it.timestamp * 1000 >= startedAtMs - 10000)));
+                const match = catalogItems.find(it => it && (String(it.id || '').toLowerCase() === jobId || (it.source_url === sourceUrl && it.timestamp && it.timestamp * 1000 >= startedAtMs - 10000)));
                 if (match) {
                     stopTrackingTimers();
                     isProcessing = false;
@@ -891,10 +924,11 @@
 
         function startTrackingJob(jobId, sourceUrl, progressUrl, titleHint) {
             stopTrackingTimers();
+            const normalizedId = String(jobId || '').trim().toLowerCase();
             jobStartedAt = Date.now();
             lastProgressMessage = '';
             saveTrackedJob({
-                id: jobId,
+                id: normalizedId,
                 title: titleHint || 'Flipbook Issue',
                 source_url: sourceUrl,
                 started_at: jobStartedAt,
@@ -904,9 +938,9 @@
             });
             updateElapsedLabel();
             elapsedTimer = setInterval(updateElapsedLabel, 1000);
-            pollConversionProgress(jobId, sourceUrl, progressUrl, jobStartedAt);
+            pollConversionProgress(normalizedId, sourceUrl, progressUrl, jobStartedAt);
             pollTimer = setInterval(() => {
-                pollConversionProgress(jobId, sourceUrl, progressUrl, jobStartedAt);
+                pollConversionProgress(normalizedId, sourceUrl, progressUrl, jobStartedAt);
             }, 6000);
         }
 
@@ -961,8 +995,8 @@
                 showDispatchResult(result, sourceUrl, effectiveFormat);
 
                 if (result.id) {
-                    const jobId = String(result.id).toLowerCase();
-                    const jobProgressUrl = result.progress_url || `${PROGRESS_DIR_RAW_BASE}/${jobId}.json`;
+                    const jobId = String(result.id).trim().toLowerCase();
+                    const jobProgressUrl = result.progress_url || `${PROGRESS_DIR_RAW_BASE}/inprogress/${jobId}.json`;
                     startTrackingJob(jobId, sourceUrl, jobProgressUrl, customTitle || result.title || '');
                 } else {
                     isProcessing = false;
