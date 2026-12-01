@@ -635,11 +635,7 @@
             try {
                 const freshUrl = buildUncachedJsonUrl(jsonUrl);
                 const response = await fetch(freshUrl, {
-                    cache: 'no-store',
-                    headers: {
-                        'Cache-Control': 'no-cache, no-store, must-revalidate',
-                        'Pragma': 'no-cache'
-                    }
+                    cache: 'no-store'
                 });
                 if (!response.ok) {
                     throw new Error(`HTTP error! status: ${response.status}`);
