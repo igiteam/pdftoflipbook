@@ -36,23 +36,85 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install poppler-utils, ImageMagick, fonts, and Pillow
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq poppler-utils imagemagick fonts-dejavu-core
-          python3 -m pip install -q Pillow
-
-      - name: Configure git for live progress updates
+      - name: Configure git
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Run convert_flipbook.py with periodic progress sync
+      - name: Write immediate queued progress state
+        env:
+          SOURCE_URL: ${{ inputs.pdf_url }}
+          FORMAT: ${{ inputs.format || 'auto' }}
+          CUSTOM_TITLE: ${{ inputs.title }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          url = os.environ["SOURCE_URL"].strip()
+          job_id = hashlib.md5(url.encode("utf-8")).hexdigest().lower()
+          title = os.environ.get("CUSTOM_TITLE", "").strip() or url.split("/")[-1] or "Flipbook Issue"
+          fmt = os.environ.get("FORMAT", "auto").strip().lower()
+
+          root = Path("progress")
+          inprog_dir = root / "inprogress"
+          inprog_dir.mkdir(parents=True, exist_ok=True)
+          (root / "completed").mkdir(parents=True, exist_ok=True)
+          (root / "failed").mkdir(parents=True, exist_ok=True)
+
+          entry = {
+              "id": job_id,
+              "title": title,
+              "display_title": title,
+              "source_url": url,
+              "format": fmt,
+              "stage": "queued",
+              "status": "in_progress",
+              "message": "Queued — preparing runner environment...",
+              "percent": 2,
+              "current_page": 0,
+              "total_pages": 0,
+              "updated_at": datetime.now(timezone.utc).isoformat(),
+          }
+          (inprog_dir / f"{job_id}.json").write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
+
+          summary = {}
+          for folder, forced_status in [("inprogress", "in_progress"), ("failed", "failed"), ("completed", "completed")]:
+              for f in sorted((root / folder).glob("*.json")):
+                  try:
+                      d = json.loads(f.read_text(encoding="utf-8"))
+                      if isinstance(d, dict):
+                          jid = str(d.get("id") or f.stem).lower()
+                          d["id"] = jid
+                          d["status"] = forced_status
+                          if forced_status == "completed":
+                              d["percent"] = 100
+                          summary[jid] = d
+                  except Exception:
+                      pass
+          Path("magazin-progress.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+          PY
+          git add progress/ magazin-progress.json
+          if ! git diff --staged --quiet; then
+            git commit -m "Queue job progress" >/dev/null 2>&1 || true
+            git fetch origin main >/dev/null 2>&1 || true
+            git rebase origin/main >/dev/null 2>&1 || git rebase --abort >/dev/null 2>&1 || true
+            git push origin main >/dev/null 2>&1 || true
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install poppler-utils and Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils python3-pil
+
+      - name: Run convert_flipbook.py with live progress sync
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -63,7 +125,7 @@ jobs:
           set -o pipefail
 
           sync_progress() {
-            git add progress/ magazin-progress.json 2>/dev/null || git add magazin-progress.json 2>/dev/null || true
+            git add -A progress/ magazin-progress.json 2>/dev/null || true
             if git diff --staged --quiet; then
               git reset HEAD -- progress/ magazin-progress.json >/dev/null 2>&1 || true
               return 0
@@ -72,7 +134,7 @@ jobs:
             git fetch origin main >/dev/null 2>&1 || true
             if ! git rebase origin/main >/dev/null 2>&1; then
               git checkout --ours -- progress/ magazin-progress.json >/dev/null 2>&1 || true
-              git add progress/ magazin-progress.json >/dev/null 2>&1 || true
+              git add -A progress/ magazin-progress.json >/dev/null 2>&1 || true
               git rebase --continue >/dev/null 2>&1 || git rebase --abort >/dev/null 2>&1 || true
             fi
             git push origin main >/dev/null 2>&1 || true
@@ -88,8 +150,9 @@ jobs:
             --keep-dir "raw_flipbooks" &
           PY_PID=$!
 
+          sync_progress || true
           while kill -0 "$PY_PID" 2>/dev/null; do
-            sleep 30
+            sleep 5
             sync_progress || true
           done
 
