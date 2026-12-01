@@ -20,7 +20,7 @@ function normalizeFormat(raw) {
 }
 
 function computeCacheKey(sourceUrl) {
-  return crypto.createHash('md5').update(String(sourceUrl), 'utf8').digest('hex');
+  return crypto.createHash('md5').update(String(sourceUrl), 'utf8').digest('hex').toLowerCase();
 }
 
 function jsonResponse(statusCode, payload) {
@@ -82,6 +82,8 @@ exports.handler = async (event) => {
   const id = computeCacheKey(sourceUrl);
 
   const dispatchUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflowFile)}/dispatches`;
+  const rawBase = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/refs/heads/${encodeURIComponent(ref)}`;
+  const encId = encodeURIComponent(id);
 
   try {
     const ghRes = await fetch(dispatchUrl, {
@@ -113,8 +115,11 @@ exports.handler = async (event) => {
         pdf_url: sourceUrl,
         format,
         title: title || null,
-        progress_url: `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/refs/heads/${encodeURIComponent(ref)}/magazin-progress.json`,
-        catalog_url: `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/refs/heads/${encodeURIComponent(ref)}/magazines.json`
+        progress_url: `${rawBase}/progress/inprogress/${encId}.json`,
+        inprogress_url: `${rawBase}/progress/inprogress/${encId}.json`,
+        completed_url: `${rawBase}/progress/completed/${encId}.json`,
+        summary_progress_url: `${rawBase}/magazin-progress.json`,
+        catalog_url: `${rawBase}/magazines.json`
       });
     }
 
