@@ -7,11 +7,11 @@
     "format": "pdf",
     "stage": "rendering",
     "status": "in_progress",
-    "message": "Rendering page 2 of 22",
-    "percent": 17,
-    "current_page": 2,
+    "message": "Rendering page 3 of 22",
+    "percent": 20,
+    "current_page": 3,
     "total_pages": 22,
-    "updated_at": "2026-12-01T14:40:04.340401+00:00"
+    "updated_at": "2026-12-01T14:40:48.475093+00:00"
   },
   "caec8503d3e547eeed37b2553762153d": {
     "id": "caec8503d3e547eeed37b2553762153d",
