@@ -1,17 +1,17 @@
 {
   "5f3ad5bf649bc9beaa56537a25951ce1": {
     "id": "5f3ad5bf649bc9beaa56537a25951ce1",
-    "title": "179%20-%20Spider-Man%20042%20%281994%29.pdf",
-    "display_title": "179%20-%20Spider-Man%20042%20%281994%29.pdf",
+    "title": "179_Spider_Man_042_1994",
+    "display_title": "179 - Spider-Man 042 (1994)",
     "source_url": "https://archive.org/download/the-amazing-spider-man-comic-series/179%20-%20Spider-Man%20042%20%281994%29.pdf",
     "format": "auto",
-    "stage": "queued",
+    "stage": "downloading",
     "status": "in_progress",
-    "message": "Queued \u2014 preparing runner environment...",
-    "percent": 2,
+    "message": "Downloading source archive...",
+    "percent": 5,
     "current_page": 0,
     "total_pages": 0,
-    "updated_at": "2026-12-01T14:39:01.211883+00:00"
+    "updated_at": "2026-12-01T14:39:12.661487+00:00"
   },
   "caec8503d3e547eeed37b2553762153d": {
     "id": "caec8503d3e547eeed37b2553762153d",
