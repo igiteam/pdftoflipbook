@@ -6,9 +6,9 @@
   "format": "pdf",
   "stage": "rendering",
   "status": "in_progress",
-  "message": "Rendering page 30 of 62",
-  "percent": 41,
-  "current_page": 30,
+  "message": "Rendering page 40 of 62",
+  "percent": 50,
+  "current_page": 40,
   "total_pages": 62,
-  "updated_at": "2026-12-01T15:14:28.638198+00:00"
+  "updated_at": "2026-12-01T15:14:32.688127+00:00"
 }
