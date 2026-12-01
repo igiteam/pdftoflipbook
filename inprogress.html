@@ -413,6 +413,7 @@
         const PROGRESS_DIR_RAW_BASE = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/progress';
         const LEGACY_PROGRESS_JSON_URL = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/magazin-progress.json';
         const TRACKED_JOBS_STORAGE_KEY = 'flipbook_tracked_jobs_v1';
+        const REFRESH_INTERVAL_MS = 5000;
 
         const filterSwitches = {
             in_progress: true,
@@ -421,6 +422,8 @@
         };
         const expandedRawJsonIds = new Set();
         let latestMergedJobs = [];
+        let refreshHookTimer = null;
+        let isRefreshing = false;
 
         function normalizeJobId(id) {
             return String(id || '').trim().toLowerCase();
@@ -767,107 +770,139 @@
         }
 
         async function refreshJobs() {
-            const tracked = getTrackedJobs();
-            const legacyMap = await fetchLegacyProgressMap();
-            const catalogItems = await fetchCatalogItems();
-            const catalogById = new Map();
-            for (const item of catalogItems) {
-                const normId = normalizeJobId(item && item.id);
-                if (normId && !catalogById.has(normId)) catalogById.set(normId, item);
-            }
-
-            const candidateIds = new Set();
-            for (const t of tracked) {
-                const normId = normalizeJobId(t && t.id);
-                if (normId) candidateIds.add(normId);
-            }
-            for (const k of Object.keys(legacyMap || {})) {
-                const normId = normalizeJobId(k);
-                if (normId) candidateIds.add(normId);
-            }
-            for (const normId of catalogById.keys()) {
-                candidateIds.add(normId);
-            }
-
-            const merged = [];
-            for (const id of candidateIds) {
-                const base = tracked.find(x => x && normalizeJobId(x.id) === id) || { id };
-                const { entry: folderEntry, sourceFolder } = await fetchFolderJobProgress(id);
-                const legacy = legacyMap && (legacyMap[id] || Object.entries(legacyMap).find(([k]) => normalizeJobId(k) === id)?.[1]) || null;
-                const live = folderEntry || legacy || {};
-                const cat = catalogById.get(id) || null;
-
-                let status = live.status || base.status || 'in_progress';
-                let percent = Number(live.percent ?? base.percent ?? 10);
-                let message = live.message || base.message || 'Queued — waiting for progress update';
-                let currentPage = Number(live.current_page || 0);
-                let totalPages = Number(live.total_pages || (cat && cat.page_count) || 0);
-
-                // Only treat as completed when folder/status/catalog explicitly indicates completion
-                const isExplicitlyCompleted =
-                    sourceFolder === 'completed' ||
-                    live.status === 'completed' ||
-                    (Boolean(cat) && sourceFolder !== 'inprogress' && live.status !== 'in_progress');
-
-                if (isExplicitlyCompleted && status !== 'failed') {
-                    status = 'completed';
-                    percent = 100;
-                    if (!totalPages && cat && cat.page_count) totalPages = Number(cat.page_count);
-                    if (totalPages > 0 && currentPage < totalPages) currentPage = totalPages;
-                    message = live.message || `Completed (${totalPages || '?'} pages)`;
-                } else if (status !== 'failed') {
-                    status = 'in_progress';
-                    percent = Math.max(5, Math.min(95, percent));
+            if (isRefreshing) return;
+            isRefreshing = true;
+            try {
+                const tracked = getTrackedJobs();
+                const legacyMap = await fetchLegacyProgressMap();
+                const catalogItems = await fetchCatalogItems();
+                const catalogById = new Map();
+                for (const item of catalogItems) {
+                    const normId = normalizeJobId(item && item.id);
+                    if (normId && !catalogById.has(normId)) catalogById.set(normId, item);
                 }
 
-                const rawJsonObj = folderEntry || legacy || cat || {
-                    id,
-                    status,
-                    percent,
-                    message,
-                    source_url: base.source_url || ''
-                };
+                const candidateIds = new Set();
+                for (const t of tracked) {
+                    const normId = normalizeJobId(t && t.id);
+                    if (normId) candidateIds.add(normId);
+                }
+                for (const k of Object.keys(legacyMap || {})) {
+                    const normId = normalizeJobId(k);
+                    if (normId) candidateIds.add(normId);
+                }
+                for (const normId of catalogById.keys()) {
+                    candidateIds.add(normId);
+                }
 
-                merged.push({
-                    id,
-                    title: live.display_title || live.title || (cat && (cat.display_title || cat.title)) || base.title || id.slice(0, 10),
-                    source_url: live.source_url || (cat && cat.source_url) || base.source_url || '',
-                    stage: live.stage || (status === 'completed' ? 'completed' : 'queued'),
-                    status,
-                    percent: Math.max(0, Math.min(100, percent)),
-                    message,
-                    current_page: currentPage,
-                    total_pages: totalPages,
-                    updated_at: live.updated_at || (cat && cat.created_at) || base.updated_at || '',
-                    started_at: base.started_at || 0,
-                    html_url: (cat && (cat.html_url || cat.viewer_url)) || '',
-                    zip_url: (cat && cat.zip_url) || live.zip_url || '',
-                    source_folder: sourceFolder,
-                    raw_json: rawJsonObj
+                const merged = [];
+                for (const id of candidateIds) {
+                    const base = tracked.find(x => x && normalizeJobId(x.id) === id) || { id };
+                    const { entry: folderEntry, sourceFolder } = await fetchFolderJobProgress(id);
+                    const legacy = legacyMap && (legacyMap[id] || Object.entries(legacyMap).find(([k]) => normalizeJobId(k) === id)?.[1]) || null;
+                    const live = folderEntry || legacy || {};
+                    const cat = catalogById.get(id) || null;
+
+                    let status = live.status || base.status || 'in_progress';
+                    let percent = Number(live.percent ?? base.percent ?? 10);
+                    let message = live.message || base.message || 'Queued — waiting for progress update';
+                    let currentPage = Number(live.current_page || 0);
+                    let totalPages = Number(live.total_pages || (cat && cat.page_count) || 0);
+
+                    const isExplicitlyCompleted =
+                        sourceFolder === 'completed' ||
+                        live.status === 'completed' ||
+                        (Boolean(cat) && sourceFolder !== 'inprogress' && live.status !== 'in_progress');
+
+                    if (isExplicitlyCompleted && status !== 'failed') {
+                        status = 'completed';
+                        percent = 100;
+                        if (!totalPages && cat && cat.page_count) totalPages = Number(cat.page_count);
+                        if (totalPages > 0 && currentPage < totalPages) currentPage = totalPages;
+                        message = live.message || `Completed (${totalPages || '?'} pages)`;
+                    } else if (status !== 'failed') {
+                        status = 'in_progress';
+                        percent = Math.max(5, Math.min(95, percent));
+                    }
+
+                    const rawJsonObj = folderEntry || legacy || cat || {
+                        id,
+                        status,
+                        percent,
+                        message,
+                        source_url: base.source_url || ''
+                    };
+
+                    merged.push({
+                        id,
+                        title: live.display_title || live.title || (cat && (cat.display_title || cat.title)) || base.title || id.slice(0, 10),
+                        source_url: live.source_url || (cat && cat.source_url) || base.source_url || '',
+                        stage: live.stage || (status === 'completed' ? 'completed' : 'queued'),
+                        status,
+                        percent: Math.max(0, Math.min(100, percent)),
+                        message,
+                        current_page: currentPage,
+                        total_pages: totalPages,
+                        updated_at: live.updated_at || (cat && cat.created_at) || base.updated_at || '',
+                        started_at: base.started_at || 0,
+                        html_url: (cat && (cat.html_url || cat.viewer_url)) || '',
+                        zip_url: (cat && cat.zip_url) || live.zip_url || '',
+                        source_folder: sourceFolder,
+                        raw_json: rawJsonObj
+                    });
+                }
+
+                merged.sort((a, b) => {
+                    const rank = s => s === 'in_progress' ? 0 : (s === 'failed' ? 1 : 2);
+                    if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
+                    const ta = Date.parse(a.updated_at || 0) || a.started_at || 0;
+                    const tb = Date.parse(b.updated_at || 0) || b.started_at || 0;
+                    return tb - ta;
                 });
+
+                latestMergedJobs = merged;
+
+                const activeCount = merged.filter(j => j.status === 'in_progress').length;
+                const completedCount = merged.filter(j => j.status === 'completed').length;
+                const failedCount = merged.filter(j => j.status === 'failed').length;
+
+                document.getElementById('activeCountLabel').textContent = `Active: ${activeCount}`;
+                document.getElementById('completedCountLabel').textContent = `Completed: ${completedCount}`;
+                document.getElementById('failedCountLabel').textContent = `Failed: ${failedCount}`;
+                document.getElementById('lastSyncPill').textContent = `Last synced: ${new Date().toLocaleTimeString()}`;
+
+                renderFilteredJobs();
+            } finally {
+                isRefreshing = false;
             }
-
-            merged.sort((a, b) => {
-                const rank = s => s === 'in_progress' ? 0 : (s === 'failed' ? 1 : 2);
-                if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
-                const ta = Date.parse(a.updated_at || 0) || a.started_at || 0;
-                const tb = Date.parse(b.updated_at || 0) || b.started_at || 0;
-                return tb - ta;
-            });
-
-            latestMergedJobs = merged;
-
-            const activeCount = merged.filter(j => j.status === 'in_progress').length;
-            const completedCount = merged.filter(j => j.status === 'completed').length;
-            const failedCount = merged.filter(j => j.status === 'failed').length;
-
-            document.getElementById('activeCountLabel').textContent = `Active: ${activeCount}`;
-            document.getElementById('completedCountLabel').textContent = `Completed: ${completedCount}`;
-            document.getElementById('failedCountLabel').textContent = `Failed: ${failedCount}`;
-            document.getElementById('lastSyncPill').textContent = `Last synced: ${new Date().toLocaleTimeString()}`;
-
-            renderFilteredJobs();
         }
+
+        function stopRefreshHook() {
+            if (refreshHookTimer !== null) {
+                clearInterval(refreshHookTimer);
+                refreshHookTimer = null;
+            }
+        }
+
+        function startRefreshHook(intervalMs = REFRESH_INTERVAL_MS) {
+            stopRefreshHook();
+            refreshJobs();
+            refreshHookTimer = setInterval(() => {
+                if (document.visibilityState === 'visible') {
+                    refreshJobs();
+                }
+            }, intervalMs);
+        }
+
+        window.addEventListener('inprogress:refresh', () => {
+            refreshJobs();
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                refreshJobs();
+            }
+        });
 
         async function handleWatchJob() {
             const inputEl = document.getElementById('lookupInput');
@@ -909,15 +944,16 @@
             });
         });
 
-        document.getElementById('refreshBtn').addEventListener('click', refreshJobs);
+        document.getElementById('refreshBtn').addEventListener('click', () => {
+            window.dispatchEvent(new CustomEvent('inprogress:refresh'));
+        });
         document.getElementById('watchBtn').addEventListener('click', handleWatchJob);
         document.getElementById('lookupInput').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') handleWatchJob();
         });
         document.getElementById('clearCompletedBtn').addEventListener('click', handleClearCompleted);
 
-        refreshJobs();
-        setInterval(refreshJobs, 6000);
+        startRefreshHook(REFRESH_INTERVAL_MS);
     </script>
 </body>
 </html>
