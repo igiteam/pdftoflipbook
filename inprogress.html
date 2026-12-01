@@ -436,11 +436,7 @@
 
         async function fetchUncachedJson(url) {
             const res = await fetch(buildUncachedUrl(url), {
-                cache: 'no-store',
-                headers: {
-                    'Cache-Control': 'no-cache, no-store, must-revalidate',
-                    'Pragma': 'no-cache'
-                }
+                cache: 'no-store'
             });
             if (!res.ok) {
                 throw new Error(`HTTP ${res.status}`);
