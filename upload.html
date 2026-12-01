@@ -470,11 +470,11 @@
 
             <div class="active-jobs-box" id="activeJobsBox">
                 <div class="active-jobs-header">
-                    <span class="active-jobs-title">⏳ Tracked Conversions</span>
+                    <span class="active-jobs-title">⏳ Session Conversions</span>
                     <a href="/inprogress.html" class="back-link" style="padding: 5px 10px; font-size: 12px;">Open Full Progress View →</a>
                 </div>
                 <div id="activeJobsList">
-                    <div class="active-job-sub">No recent jobs tracked in this browser yet.</div>
+                    <div class="active-job-sub">No jobs started in this session yet.</div>
                 </div>
             </div>
 
@@ -529,7 +529,6 @@
         const PROGRESS_DIR_RAW_BASE = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/progress';
         const LEGACY_PROGRESS_JSON_URL = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/magazin-progress.json';
         const PLACEHOLDER_IMG = 'https://raw.githubusercontent.com/igiteam/pdftoflipbook/refs/heads/main/123x180.png';
-        const TRACKED_JOBS_STORAGE_KEY = 'flipbook_tracked_jobs_v1';
 
         let currentFile = null;
         let isProcessing = false;
@@ -537,6 +536,7 @@
         let elapsedTimer = null;
         let jobStartedAt = null;
         let lastProgressMessage = '';
+        let sessionTrackedJobs = [];
 
         function buildUncachedUrl(baseUrl) {
             const sep = baseUrl.includes('?') ? '&' : '?';
@@ -554,19 +554,13 @@
         }
 
         function getTrackedJobs() {
-            try {
-                const raw = localStorage.getItem(TRACKED_JOBS_STORAGE_KEY);
-                const parsed = raw ? JSON.parse(raw) : [];
-                return Array.isArray(parsed) ? parsed : [];
-            } catch {
-                return [];
-            }
+            return sessionTrackedJobs.slice();
         }
 
         function saveTrackedJob(job) {
             if (!job || !job.id) return;
             const normalizedId = String(job.id).trim().toLowerCase();
-            const existing = getTrackedJobs().filter(x => x && String(x.id || '').trim().toLowerCase() !== normalizedId);
+            const existing = sessionTrackedJobs.filter(x => x && String(x.id || '').trim().toLowerCase() !== normalizedId);
             existing.unshift({
                 id: normalizedId,
                 title: job.title || 'Flipbook Issue',
@@ -578,27 +572,17 @@
                 message: job.message || 'Queued...',
                 updated_at: job.updated_at || new Date().toISOString()
             });
-            try {
-                localStorage.setItem(TRACKED_JOBS_STORAGE_KEY, JSON.stringify(existing.slice(0, 25)));
-            } catch {
-                // Ignore storage quota errors
-            }
+            sessionTrackedJobs = existing.slice(0, 25);
             renderTrackedJobsBox();
         }
 
         function updateTrackedJob(jobId, patch) {
             if (!jobId) return;
             const normalizedId = String(jobId).trim().toLowerCase();
-            const list = getTrackedJobs();
-            const updated = list.map(item => {
+            sessionTrackedJobs = sessionTrackedJobs.map(item => {
                 if (!item || String(item.id || '').trim().toLowerCase() !== normalizedId) return item;
                 return Object.assign({}, item, patch);
             });
-            try {
-                localStorage.setItem(TRACKED_JOBS_STORAGE_KEY, JSON.stringify(updated));
-            } catch {
-                // Ignore storage quota errors
-            }
             renderTrackedJobsBox();
         }
 
@@ -607,7 +591,7 @@
             if (!container) return;
             const jobs = getTrackedJobs();
             if (!jobs.length) {
-                container.innerHTML = '<div class="active-job-sub">No recent jobs tracked in this browser yet.</div>';
+                container.innerHTML = '<div class="active-job-sub">No jobs started in this session yet.</div>';
                 return;
             }
             container.innerHTML = jobs.slice(0, 5).map(j => {
